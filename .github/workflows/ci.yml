@@ -1,3 +1,4 @@
+
 name: CI
 
 on:
@@ -5,18 +6,36 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
         with:
-          node-version: 24
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
           cache: npm
+
       - run: npm ci
       - run: npm run typecheck
+
+      - name: Verify npm package
+        run: |
+          set -euo pipefail
+          test ! -e dist
+          pack_dir="$(mktemp -d)"
+          trap 'rm -rf -- "$pack_dir"' EXIT
+          npm pack --pack-destination "$pack_dir"
+          tar -tzf "$pack_dir"/*.tgz > "$pack_dir/contents"
+          for entry in index tui codex; do
+            grep -Fx "package/dist/$entry.js" "$pack_dir/contents"
+          done
+
       - run: npm test
-      - run: npm run build
-      - run: git diff --exit-code -- dist
-      - run: npm pack --dry-run
+        env:
+          NODE_OPTIONS: --experimental-ffi
